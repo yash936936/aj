@@ -100,112 +100,80 @@ function watch() {
   tick();
 }
 
-/* ---------- high-density animated ASCII hologram ---------- */
+/* ---------- pure photographic ASCII portrait ---------- */
 const holo = $('#holo'), cv = holo.querySelector('canvas');
 const ctx = cv.getContext('2d', { alpha:false });
 const portraitImage = new Image();
 portraitImage.src = BASE + '1797790353714_image.png';
 let W=0,H=0,PR=1,cols=0,rows=0,cellW=0,cellH=0,fontSize=8;
 let asciiPixels=null,asciiCanvas=null,asciiCtx=null,asciiReady=false;
-let hraf=0,T0=0,ptrX=.5,ptrY=.5,targetX=.5,targetY=.5;
-const GLYPHS = '  .,:;!i|=+*ox%#@MW&';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// Dark pixels become spaces; brighter pixels use denser letters.
+// The letters repeat to form the portrait's texture and tonal detail.
+const GLYPHS='     .,:anshuANSHU';
 function makeAsciiSource(){
   const aspect=portraitImage.naturalWidth/portraitImage.naturalHeight;
-  cols=clamp(Math.floor(W<600?W/4.8:W/5.0),88,170);
+  cols=clamp(Math.floor(W/5.0),92,190);
   rows=Math.max(24,Math.round(cols*.60/aspect));
-  asciiCanvas=document.createElement('canvas'); asciiCanvas.width=cols; asciiCanvas.height=rows;
+  asciiCanvas=document.createElement('canvas');
+  asciiCanvas.width=cols;asciiCanvas.height=rows;
   asciiCtx=asciiCanvas.getContext('2d',{willReadFrequently:true});
-  asciiCtx.fillStyle='#000'; asciiCtx.fillRect(0,0,cols,rows);
+  asciiCtx.fillStyle='#000';asciiCtx.fillRect(0,0,cols,rows);
   asciiCtx.drawImage(portraitImage,0,0,cols,rows);
   asciiPixels=asciiCtx.getImageData(0,0,cols,rows).data;
   asciiReady=true;
 }
 function layout(){
-  PR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
-  cv.width=Math.round(W*PR); cv.height=Math.round(H*PR);
-  cv.style.width=W+'px'; cv.style.height=H+'px';
+  PR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  cv.width=Math.round(W*PR);cv.height=Math.round(H*PR);
+  cv.style.width=W+'px';cv.style.height=H+'px';
   ctx.setTransform(PR,0,0,PR,0,0);
-  fontSize=clamp(W/105,6.2,9);
-  cellW=fontSize*.61; cellH=fontSize*1.03;
+  fontSize=clamp(W/115,5.5,8.5);
+  cellW=fontSize*.61;cellH=fontSize*1.04;
   makeAsciiSource();
 }
-function drawAscii(now){
+function drawAscii(){
   if(!asciiReady)return;
-  const t=(now-T0)/1000;
-  ctx.fillStyle='#02070b';ctx.fillRect(0,0,W,H);
-  const portraitW=Math.min(W*.91,H*.78,cols*cellW);
-  const scale=portraitW/(cols*cellW);
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  const maxW=W*.98,maxH=H*.88;
+  const scale=Math.min(maxW/(cols*cellW),maxH/(rows*cellH));
   const cw=cellW*scale,ch=cellH*scale;
-  const totalW=cols*cw,totalH=rows*ch;
-  const sway=Math.sin(t*.42)*.012;
-  const tilt=(ptrX-.5)*.035;
-  const left=(W-totalW)/2 + sway*W;
-  const top=(H-totalH)/2 - H*.025 + (ptrY-.5)*7;
-  const reveal=clamp(t/3.7,0,1);
-  const chars=GLYPHS;
+  const left=(W-cols*cw)/2,top=(H-rows*ch)/2;
   ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font=` ${Math.max(5,fontSize*scale)}px "SFMono-Regular",Consolas,"Liberation Mono",monospace`;
+  ctx.font=`${Math.max(4.5,fontSize*scale)}px "SFMono-Regular",Consolas,"Liberation Mono",monospace`;
+  ctx.fillStyle='#edf2f4';
   for(let y=0;y<rows;y++){
-    const rowReveal=reveal*rows + Math.sin(y*.13+t*1.4)*2.2;
-    if(y>rowReveal+2)continue;
     for(let x=0;x<cols;x++){
       const k=(y*cols+x)*4;
-      const r=asciiPixels[k],g=asciiPixels[k+1],b=asciiPixels[k+2];
-      const lum=(.2126*r+.7152*g+.0722*b)/255;
-      const leftLum=(.2126*asciiPixels[Math.max(0,k-4)]+.7152*asciiPixels[Math.max(1,k-3)]+.0722*asciiPixels[Math.max(2,k-2)])/255;
-      const up=Math.max(0,y-1)*cols*4+x*4;
-      const upLum=(.2126*asciiPixels[up]+.7152*asciiPixels[up+1]+.0722*asciiPixels[up+2])/255;
-      const edge=clamp(Math.abs(lum-leftLum)*1.8+Math.abs(lum-upLum)*1.5,0,1);
-      const detail=clamp(lum*.72+edge*.5,0,1);
-      const ci=Math.round(detail*(chars.length-1));
-      const chx=chars[ci];
-      if(chx===' ' && lum<.10 && edge<.12)continue;
-      const revealRow=clamp(rowReveal-y,0,1);
-      const shimmer=.82+.18*Math.sin(t*2.1+x*.17+y*.11);
-      const depth=.82+.18*Math.sin(x/cols*Math.PI);
-      const px=left+(x+.5)*cw + Math.sin(y*.045+t*.55)*1.8 + (y-rows/2)*tilt;
-      const py=top+(y+.5)*ch + Math.sin(x*.035+t*.7)*1.1;
-      const bright=clamp((.22+lum*.9+edge*.35)*shimmer*depth,0,1);
-      const warm=lum>.78 && edge>.12;
-      ctx.fillStyle=warm
-        ? `rgba(218,250,255,${(.42+bright*.58)*revealRow})`
-        : `rgba(${Math.round(35+lum*20)},${Math.round(174+lum*74)},${Math.round(205+lum*50)},${(.28+bright*.72)*revealRow})`;
-      ctx.fillText(chx,px,py);
+      const lum=(.2126*asciiPixels[k]+.7152*asciiPixels[k+1]+.0722*asciiPixels[k+2])/255;
+      const lk=Math.max(0,k-4);
+      const uk=Math.max(0,y-1)*cols*4+x*4;
+      const leftLum=(.2126*asciiPixels[lk]+.7152*asciiPixels[lk+1]+.0722*asciiPixels[lk+2])/255;
+      const upLum=(.2126*asciiPixels[uk]+.7152*asciiPixels[uk+1]+.0722*asciiPixels[uk+2])/255;
+      const edge=clamp(Math.abs(lum-leftLum)*1.2+Math.abs(lum-upLum)*1.2,0,.35);
+      const tone=clamp(lum*.88+edge,0,1);
+      const index=Math.round(tone*(GLYPHS.length-1));
+      const glyph=GLYPHS[index];
+      if(glyph===' ')continue;
+      ctx.fillText(glyph,left+(x+.5)*cw,top+(y+.5)*ch);
     }
   }
-  // Fine scanline and a restrained moving holographic sweep.
-  const scanY=(t*H*.22)%(H+90)-45;
-  const grad=ctx.createLinearGradient(0,scanY-28,0,scanY+28);
-  grad.addColorStop(0,'rgba(72,224,255,0)');
-  grad.addColorStop(.5,'rgba(72,224,255,.075)');
-  grad.addColorStop(1,'rgba(72,224,255,0)');
-  ctx.fillStyle=grad;ctx.fillRect(0,scanY-28,W,56);
-  ctx.fillStyle='rgba(80,220,255,.035)';
-  for(let y=0;y<H;y+=4)ctx.fillRect(0,y,W,1);
-  // Small edge glints keep the portrait feeling holographic without obscuring detail.
-  const pulse=.035+.025*Math.sin(t*1.7);
-  ctx.strokeStyle=`rgba(100,235,255,${pulse})`;ctx.lineWidth=1;
-  ctx.strokeRect(left-8,top-8,totalW+16,totalH+16);
-  hraf=requestAnimationFrame(drawAscii);
 }
 function holoStart(){
-  if(!portraitImage.complete||!portraitImage.naturalWidth){
-    portraitImage.onload=()=>holoStart();
-    portraitImage.onerror=()=>$('#again').classList.add('show');
-    return;
-  }
-  layout();T0=performance.now();holo.classList.add('on');
-  cancelAnimationFrame(hraf);hraf=requestAnimationFrame(drawAscii);
-  setTimeout(()=>$('#again').classList.add('show'),6500);
+  const render=()=>{
+    if(!portraitImage.naturalWidth){$('#again').classList.add('show');return;}
+    layout();drawAscii();holo.classList.add('on');
+    setTimeout(()=>$('#again').classList.add('show'),1200);
+  };
+  if(portraitImage.complete&&portraitImage.naturalWidth)render();
+  else {portraitImage.onload=render;portraitImage.onerror=()=>$('#again').classList.add('show');}
 }
-function holoStop(){holo.classList.remove('on');setTimeout(()=>cancelAnimationFrame(hraf),1700);}
+function holoStop(){holo.classList.remove('on');}
 function finale(){
   root.style.setProperty('--fade','1.2s');cream.classList.remove('on');V[front].classList.remove('on');setBg(BLACK);
   setTimeout(holoStart,1800);
 }
-holo.addEventListener('pointermove',ev=>{targetX=ev.clientX/innerWidth;targetY=ev.clientY/innerHeight;ptrX+=(targetX-ptrX)*.2;ptrY+=(targetY-ptrY)*.2;});
-addEventListener('resize',()=>{if(holo.classList.contains('on'))layout();});
+addEventListener('resize',()=>{if(holo.classList.contains('on')){layout();drawAscii();}});
 /* ---------- start / replay ---------- */
 load(V[0], 0);                                  // start buffering the flowers while the gate is showing
 const gate = $('#gate');
