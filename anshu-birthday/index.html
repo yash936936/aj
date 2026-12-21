@@ -100,109 +100,112 @@ function watch() {
   tick();
 }
 
-/* ---------- dust hologram (WebGL: all motion runs on the GPU) ---------- */
+/* ---------- high-density animated ASCII hologram ---------- */
 const holo = $('#holo'), cv = holo.querySelector('canvas');
-const VS = `attribute vec4 aP,aS,aC; uniform float uT,uPR,uSize,uBand,uOn,uK,uAspect; uniform vec2 uRes,uCen,uRot,uPtr; varying vec3 vC;
-vec3 ramp(float t){ vec3 B=vec3(.169,.235,.949),R=vec3(1.,.29,.208),C=vec3(.965,.937,.878); return t<.55?mix(B,R,t/.55):mix(R,C,(t-.55)/.45); }
-void main(){
-  float z=aP.z, age=clamp((uT-aS.x)/2.8,0.,1.), e=1.-pow(1.-age,3.);
-  vec3 h=vec3((aP.x-.5)*2.0*uAspect,(.5-aP.y)*2.,(z-.5)*.9);                      // depth: far (0) .. close (1)
-  vec3 p=mix(vec3((aS.y-.5)*3.4,-1.5-aS.z*1.6,(aS.w-.5)*1.5),h,e);       // dust rises from below, far layer first
-  float sw=(1.-e)*(aS.y-.5)*5., cs=cos(sw), sn=sin(sw); vec2 d=p.xy-h.xy; p.xy=h.xy+vec2(cs*d.x-sn*d.y,sn*d.x+cs*d.y);
-  p.xy+=.006*(1.+z)*vec2(sin(uT*.9+aS.z*6.28),cos(uT*.8+aS.y*6.28));      // idle float
-  float cy=cos(uRot.x),sy=sin(uRot.x),cx=cos(uRot.y),sx=sin(uRot.y);       // parallax: close layer moves most
-  p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy); p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);
-  vec2 q=uCen+vec2(p.x,-p.y)*(uSize*.5)/(1.-p.z*.22);
-  vec2 dd=q-uPtr; q+=dd/(length(dd)+1.)*uOn*70.*(1.-smoothstep(0.,110.,length(dd)))*(.5+z);   // touch / hover scatters dust
-  gl_Position=vec4(q.x/uRes.x*2.-1.,1.-q.y/uRes.y*2.,0.,1.);
-  gl_PointSize=uPR*(1.15+2.2*z)*uK*(.5+.5*e);
-  vec3 c=mix(vec3(.169,.235,.949),ramp(aP.w),.45+.55*z);                  // far = cobalt, close = rose / cream highlights
-  float b=(.5+.7*z)*(.82+.18*sin(uT*3.+aS.z*40.))*(.92+.08*sin(q.y*1.7))+(1.-smoothstep(0.,.14,abs(h.y-uBand)))*.9*z;   // twinkle, scanlines, sweeping band
-  vC=mix(aC.rgb,c,.34)*b*smoothstep(0.,.3,age);
-}`;
-const FS = `precision mediump float; varying vec3 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; float halo=1.-smoothstep(.08,1.,r); float core=1.-smoothstep(.0,.28,r); float a=halo*.24+core*.9; gl_FragColor=vec4(vC*(halo*.24+core*1.35),a); }`;
-let gl, N = 0, Ul = {}, hraf = 0, T0 = 0, W = 0, H = 0, PR = 1, S = 0, rot = [0, 0], ptr = [0, 0], on = 0, tgt = { x:.5, y:.5, on:0 };
-
-function glInit() {
-  gl = cv.getContext('webgl', { alpha:false, antialias:false, powerPreference:'high-performance' }); if (!gl) return false;
-  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pg = gl.createProgram();
-  gl.attachShader(pg, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pg, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pg); gl.useProgram(pg);
-  if (!gl.getProgramParameter(pg, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(pg)); return false; }
-  const n = DUST.n;
-  N = Math.min(n, innerWidth < 700 ? 18000 : n);
-  const aP = new Float32Array(N*4), aS = new Float32Array(N*4), aC = new Float32Array(N*4);
-  const pc = document.createElement('canvas'), pw = 260, ph = Math.round(pw * portraitImage.naturalHeight / portraitImage.naturalWidth);
-  pc.width = pw; pc.height = ph;
-  const px = pc.getContext('2d', {willReadFrequently:true});
-  px.drawImage(portraitImage, 0, 0, pw, ph);
-  const pixels = px.getImageData(0, 0, pw, ph).data;
-  const candidates = [], cumulative = [];
-  let totalWeight = 0;
-  for (let y = 2; y < ph-2; y += 1) for (let x = 2; x < pw-2; x += 1) {
-    const k = (y*pw+x)*4;
-    const lum = (pixels[k]*.2126 + pixels[k+1]*.7152 + pixels[k+2]*.0722)/255;
-    const edge = Math.abs(pixels[k]-pixels[k-4]) + Math.abs(pixels[k+1]-pixels[k+5]) + Math.abs(pixels[k+2]-pixels[k+6])
-      + Math.abs(pixels[k]-pixels[k-4*pw]) + Math.abs(pixels[k+1]-pixels[k-4*pw+1]) + Math.abs(pixels[k+2]-pixels[k-4*pw+2]);
-    const weight = .35 + Math.min(edge/260, 2.2)*1.25 + lum*.18;
-    candidates.push({x,y,k});
-    totalWeight += weight;
-    cumulative.push(totalWeight);
-  }
-  for (let i = 0; i < N; i++) {
-    let q;
-    if (Math.random() < .78) {
-      const target = Math.random()*totalWeight;
-      let lo = 0, hi = cumulative.length-1;
-      while (lo < hi) { const mid = (lo+hi)>>1; if (cumulative[mid] < target) lo = mid+1; else hi = mid; }
-      q = candidates[lo];
-    } else q = candidates[Math.floor(Math.random()*candidates.length)];
-    const k=q.k, z=Math.random();
-    const rr=pixels[k]/255, gg=pixels[k+1]/255, bb=pixels[k+2]/255;
-    aP.set([q.x/pw,q.y/ph,z,(rr*.2126+gg*.7152+bb*.0722)],i*4);
-    aC.set([rr,gg,bb,1],i*4);
-    aS.set([(1-z)*1.1+Math.random()*.7,Math.random(),Math.random(),Math.random()],i*4);
-  }
-  [['aP', aP], ['aS', aS], ['aC', aC]].forEach(([nm, arr]) => {
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
-    const l = gl.getAttribLocation(pg, nm); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 0, 0);
-  });
-  ['uT', 'uPR', 'uSize', 'uBand', 'uOn', 'uK', 'uRes', 'uCen', 'uRot', 'uPtr', 'uAspect'].forEach(k => Ul[k] = gl.getUniformLocation(pg, k));
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 1);
-  return true;
-}
-function layout() {
-  PR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
-  cv.width = W*PR; cv.height = H*PR; gl.viewport(0, 0, cv.width, cv.height); S = Math.min(W*.94, H*.76, 680);
-}
-addEventListener('resize', () => gl && layout());
-function frame(now) {
-  const t = (now - T0) / 1000, k = .12;
-  const rx = tgt.on ? (tgt.x - .5)*.8 : Math.sin(t*.45)*.2, ry = tgt.on ? (tgt.y - .5)*.5 : Math.cos(t*.37)*.08;   // drag / hover tilts the portrait, idle = gentle sway
-  rot[0] += (rx - rot[0])*k; rot[1] += (ry - rot[1])*k; on += (tgt.on - on)*.15; ptr[0] += (tgt.x*W - ptr[0])*.4; ptr[1] += (tgt.y*H - ptr[1])*.4;
-  gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.uniform1f(Ul.uT, t); gl.uniform1f(Ul.uPR, PR); gl.uniform1f(Ul.uSize, S); gl.uniform1f(Ul.uBand, (t*.4 % 3) - 1.5); gl.uniform1f(Ul.uOn, on);
-  gl.uniform1f(Ul.uK, Math.sqrt(DUST.n / N)); gl.uniform1f(Ul.uAspect, portraitImage.naturalWidth / portraitImage.naturalHeight); gl.uniform2f(Ul.uRes, W, H); gl.uniform2f(Ul.uCen, W/2, H/2 - H*.03); gl.uniform2f(Ul.uRot, rot[0], rot[1]); gl.uniform2f(Ul.uPtr, ptr[0], ptr[1]);
-  gl.drawArrays(gl.POINTS, 0, N); hraf = requestAnimationFrame(frame);
-}
-['pointermove', 'pointerdown'].forEach(e => holo.addEventListener(e, ev => { tgt.x = ev.clientX / innerWidth; tgt.y = ev.clientY / innerHeight; tgt.on = 1; }));
-['pointerleave', 'pointerup', 'pointercancel'].forEach(e => holo.addEventListener(e, () => { tgt.on = 0; }));
+const ctx = cv.getContext('2d', { alpha:false });
 const portraitImage = new Image();
 portraitImage.src = BASE + '1797790353714_image.png';
-function holoStart() {
-  if (!portraitImage.complete || !portraitImage.naturalWidth) {
-    portraitImage.onload = () => holoStart();
+let W=0,H=0,PR=1,cols=0,rows=0,cellW=0,cellH=0,fontSize=8;
+let asciiPixels=null,asciiCanvas=null,asciiCtx=null,asciiReady=false;
+let hraf=0,T0=0,ptrX=.5,ptrY=.5,targetX=.5,targetY=.5;
+const GLYPHS = '  .,:;!i|=+*ox%#@MW&';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function makeAsciiSource(){
+  const aspect=portraitImage.naturalWidth/portraitImage.naturalHeight;
+  cols=clamp(Math.floor(W<600?W/4.8:W/5.0),88,170);
+  rows=Math.max(24,Math.round(cols*.60/aspect));
+  asciiCanvas=document.createElement('canvas'); asciiCanvas.width=cols; asciiCanvas.height=rows;
+  asciiCtx=asciiCanvas.getContext('2d',{willReadFrequently:true});
+  asciiCtx.fillStyle='#000'; asciiCtx.fillRect(0,0,cols,rows);
+  asciiCtx.drawImage(portraitImage,0,0,cols,rows);
+  asciiPixels=asciiCtx.getImageData(0,0,cols,rows).data;
+  asciiReady=true;
+}
+function layout(){
+  PR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+  cv.width=Math.round(W*PR); cv.height=Math.round(H*PR);
+  cv.style.width=W+'px'; cv.style.height=H+'px';
+  ctx.setTransform(PR,0,0,PR,0,0);
+  fontSize=clamp(W/105,6.2,9);
+  cellW=fontSize*.61; cellH=fontSize*1.03;
+  makeAsciiSource();
+}
+function drawAscii(now){
+  if(!asciiReady)return;
+  const t=(now-T0)/1000;
+  ctx.fillStyle='#02070b';ctx.fillRect(0,0,W,H);
+  const portraitW=Math.min(W*.91,H*.78,cols*cellW);
+  const scale=portraitW/(cols*cellW);
+  const cw=cellW*scale,ch=cellH*scale;
+  const totalW=cols*cw,totalH=rows*ch;
+  const sway=Math.sin(t*.42)*.012;
+  const tilt=(ptrX-.5)*.035;
+  const left=(W-totalW)/2 + sway*W;
+  const top=(H-totalH)/2 - H*.025 + (ptrY-.5)*7;
+  const reveal=clamp(t/3.7,0,1);
+  const chars=GLYPHS;
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font=` ${Math.max(5,fontSize*scale)}px "SFMono-Regular",Consolas,"Liberation Mono",monospace`;
+  for(let y=0;y<rows;y++){
+    const rowReveal=reveal*rows + Math.sin(y*.13+t*1.4)*2.2;
+    if(y>rowReveal+2)continue;
+    for(let x=0;x<cols;x++){
+      const k=(y*cols+x)*4;
+      const r=asciiPixels[k],g=asciiPixels[k+1],b=asciiPixels[k+2];
+      const lum=(.2126*r+.7152*g+.0722*b)/255;
+      const leftLum=(.2126*asciiPixels[Math.max(0,k-4)]+.7152*asciiPixels[Math.max(1,k-3)]+.0722*asciiPixels[Math.max(2,k-2)])/255;
+      const up=Math.max(0,y-1)*cols*4+x*4;
+      const upLum=(.2126*asciiPixels[up]+.7152*asciiPixels[up+1]+.0722*asciiPixels[up+2])/255;
+      const edge=clamp(Math.abs(lum-leftLum)*1.8+Math.abs(lum-upLum)*1.5,0,1);
+      const detail=clamp(lum*.72+edge*.5,0,1);
+      const ci=Math.round(detail*(chars.length-1));
+      const chx=chars[ci];
+      if(chx===' ' && lum<.10 && edge<.12)continue;
+      const revealRow=clamp(rowReveal-y,0,1);
+      const shimmer=.82+.18*Math.sin(t*2.1+x*.17+y*.11);
+      const depth=.82+.18*Math.sin(x/cols*Math.PI);
+      const px=left+(x+.5)*cw + Math.sin(y*.045+t*.55)*1.8 + (y-rows/2)*tilt;
+      const py=top+(y+.5)*ch + Math.sin(x*.035+t*.7)*1.1;
+      const bright=clamp((.22+lum*.9+edge*.35)*shimmer*depth,0,1);
+      const warm=lum>.78 && edge>.12;
+      ctx.fillStyle=warm
+        ? `rgba(218,250,255,${(.42+bright*.58)*revealRow})`
+        : `rgba(${Math.round(35+lum*20)},${Math.round(174+lum*74)},${Math.round(205+lum*50)},${(.28+bright*.72)*revealRow})`;
+      ctx.fillText(chx,px,py);
+    }
+  }
+  // Fine scanline and a restrained moving holographic sweep.
+  const scanY=(t*H*.22)%(H+90)-45;
+  const grad=ctx.createLinearGradient(0,scanY-28,0,scanY+28);
+  grad.addColorStop(0,'rgba(72,224,255,0)');
+  grad.addColorStop(.5,'rgba(72,224,255,.075)');
+  grad.addColorStop(1,'rgba(72,224,255,0)');
+  ctx.fillStyle=grad;ctx.fillRect(0,scanY-28,W,56);
+  ctx.fillStyle='rgba(80,220,255,.035)';
+  for(let y=0;y<H;y+=4)ctx.fillRect(0,y,W,1);
+  // Small edge glints keep the portrait feeling holographic without obscuring detail.
+  const pulse=.035+.025*Math.sin(t*1.7);
+  ctx.strokeStyle=`rgba(100,235,255,${pulse})`;ctx.lineWidth=1;
+  ctx.strokeRect(left-8,top-8,totalW+16,totalH+16);
+  hraf=requestAnimationFrame(drawAscii);
+}
+function holoStart(){
+  if(!portraitImage.complete||!portraitImage.naturalWidth){
+    portraitImage.onload=()=>holoStart();
+    portraitImage.onerror=()=>$('#again').classList.add('show');
     return;
   }
-  if (!gl && !glInit()) return $('#again').classList.add('show');
-  layout(); T0 = performance.now(); holo.classList.add('on'); cancelAnimationFrame(hraf); hraf = requestAnimationFrame(frame);
-  setTimeout(() => $('#again').classList.add('show'), 6500);
+  layout();T0=performance.now();holo.classList.add('on');
+  cancelAnimationFrame(hraf);hraf=requestAnimationFrame(drawAscii);
+  setTimeout(()=>$('#again').classList.add('show'),6500);
 }
-function holoStop() { holo.classList.remove('on'); setTimeout(() => cancelAnimationFrame(hraf), 1700); }
-function finale() {                     // cream -> complete blackout -> dust forms her portrait
-  root.style.setProperty('--fade', '1.2s'); cream.classList.remove('on'); V[front].classList.remove('on'); setBg(BLACK);
-  setTimeout(holoStart, 1800);
+function holoStop(){holo.classList.remove('on');setTimeout(()=>cancelAnimationFrame(hraf),1700);}
+function finale(){
+  root.style.setProperty('--fade','1.2s');cream.classList.remove('on');V[front].classList.remove('on');setBg(BLACK);
+  setTimeout(holoStart,1800);
 }
-
+holo.addEventListener('pointermove',ev=>{targetX=ev.clientX/innerWidth;targetY=ev.clientY/innerHeight;ptrX+=(targetX-ptrX)*.2;ptrY+=(targetY-ptrY)*.2;});
+addEventListener('resize',()=>{if(holo.classList.contains('on'))layout();});
 /* ---------- start / replay ---------- */
 load(V[0], 0);                                  // start buffering the flowers while the gate is showing
 const gate = $('#gate');
