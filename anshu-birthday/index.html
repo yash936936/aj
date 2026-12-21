@@ -17,7 +17,7 @@ video.top{z-index:2}
 video.on{opacity:1}
 #holo{position:fixed;inset:0;z-index:5;opacity:0;pointer-events:none;touch-action:none;transition:opacity 1.6s ease}
 #holo.on{opacity:1;pointer-events:auto}
-#holo canvas{width:100%;height:100%;display:block}
+#holo canvas{width:100%;height:100%;display:block}#spotify{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(340px,88vw);height:80px;border:0;border-radius:12px;opacity:.94}
 #gate{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#050505;color:#f1eee3;cursor:pointer;font:italic 22px/1.4 Georgia,"Times New Roman",serif;letter-spacing:.02em;transition:opacity 1.4s ease}
 #gate span{font-size:40px;animation:bob 2.4s ease-in-out infinite}
 #gate.gone{opacity:0;pointer-events:none}
@@ -31,10 +31,9 @@ video.on{opacity:1}
 <div id="cream"></div>
 <video id="a" muted playsinline preload="auto" disablepictureinpicture></video>
 <video id="b" muted playsinline preload="auto" disablepictureinpicture></video>
-<div id="holo"><canvas></canvas></div>
+<div id="holo"><canvas></canvas><iframe id="spotify" title="Love Me Like You Do by Ellie Goulding on Spotify" src="https://open.spotify.com/embed/track/0Cy7wt6IlRfBPHXXjmZbcP?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe></div>
 <div id="gate" role="button" tabindex="0" aria-label="Open your birthday surprise"><span>🦋</span>tap to open</div>
 <button id="again">replay 🦋</button>
-<script src="assets/dust.js"></script>
 <script>
 /* ---------- EDIT ME ---------- */
 const BASE = 'assets/';
@@ -100,27 +99,30 @@ function watch() {
   tick();
 }
 
-/* ---------- pure photographic ASCII portrait ---------- */
+/* ---------- high-detail photographic ASCII portrait ---------- */
 const holo = $('#holo'), cv = holo.querySelector('canvas');
 const ctx = cv.getContext('2d', { alpha:false });
 const portraitImage = new Image();
 portraitImage.src = BASE + '1797790353714_image.png';
 let W=0,H=0,PR=1,cols=0,rows=0,cellW=0,cellH=0,fontSize=8;
-let asciiPixels=null,asciiCanvas=null,asciiCtx=null,asciiReady=false;
+let asciiPixels=null,asciiReady=false;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-// Dark pixels become spaces; brighter pixels use denser letters.
-// The letters repeat to form the portrait's texture and tonal detail.
-const GLYPHS='     .,:anshuANSHU';
+// Character-only palette. The sequence moves from sparse to dense marks.
+const GLYPHS='  .,:;anshuANSHU';
+const BAYER=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
 function makeAsciiSource(){
-  const aspect=portraitImage.naturalWidth/portraitImage.naturalHeight;
-  cols=clamp(Math.floor(W/5.0),92,190);
-  rows=Math.max(24,Math.round(cols*.60/aspect));
-  asciiCanvas=document.createElement('canvas');
-  asciiCanvas.width=cols;asciiCanvas.height=rows;
-  asciiCtx=asciiCanvas.getContext('2d',{willReadFrequently:true});
-  asciiCtx.fillStyle='#000';asciiCtx.fillRect(0,0,cols,rows);
-  asciiCtx.drawImage(portraitImage,0,0,cols,rows);
-  asciiPixels=asciiCtx.getImageData(0,0,cols,rows).data;
+  // Keep the central subject dominant and discard the outer scene margins.
+  const sw=portraitImage.naturalWidth,sh=portraitImage.naturalHeight;
+  const cropW=sw*.90,cropH=sh*.96,sx=(sw-cropW)/2,sy=(sh-cropH)/2;
+  const aspect=cropW/cropH;
+  cols=clamp(Math.floor(W/2.8),132,280);
+  rows=Math.max(40,Math.round(cols*(cellW/cellH)/aspect));
+  const sample=document.createElement('canvas');
+  sample.width=cols;sample.height=rows;
+  const sc=sample.getContext('2d',{willReadFrequently:true});
+  sc.fillStyle='#000';sc.fillRect(0,0,cols,rows);
+  sc.drawImage(portraitImage,sx,sy,cropW,cropH,0,0,cols,rows);
+  asciiPixels=sc.getImageData(0,0,cols,rows).data;
   asciiReady=true;
 }
 function layout(){
@@ -128,31 +130,36 @@ function layout(){
   cv.width=Math.round(W*PR);cv.height=Math.round(H*PR);
   cv.style.width=W+'px';cv.style.height=H+'px';
   ctx.setTransform(PR,0,0,PR,0,0);
-  fontSize=clamp(W/115,5.5,8.5);
-  cellW=fontSize*.61;cellH=fontSize*1.04;
+  fontSize=7.6;cellW=fontSize*.61;cellH=fontSize*1.08;
   makeAsciiSource();
 }
 function drawAscii(){
   if(!asciiReady)return;
   ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
-  const maxW=W*.98,maxH=H*.88;
+  const maxW=W*.98,maxH=H*.82;
   const scale=Math.min(maxW/(cols*cellW),maxH/(rows*cellH));
   const cw=cellW*scale,ch=cellH*scale;
-  const left=(W-cols*cw)/2,top=(H-rows*ch)/2;
+  const left=(W-cols*cw)/2,top=(H-rows*ch)/2-18;
+  const lumAt=(x,y)=>{
+    x=clamp(x,0,cols-1);y=clamp(y,0,rows-1);
+    const p=(y*cols+x)*4;
+    return (.2126*asciiPixels[p]+.7152*asciiPixels[p+1]+.0722*asciiPixels[p+2])/255;
+  };
   ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font=`${Math.max(4.5,fontSize*scale)}px "SFMono-Regular",Consolas,"Liberation Mono",monospace`;
+  ctx.font=`${Math.max(4.2,fontSize*scale)}px "SFMono-Regular",Consolas,"Liberation Mono",monospace`;
   ctx.fillStyle='#edf2f4';
   for(let y=0;y<rows;y++){
     for(let x=0;x<cols;x++){
-      const k=(y*cols+x)*4;
-      const lum=(.2126*asciiPixels[k]+.7152*asciiPixels[k+1]+.0722*asciiPixels[k+2])/255;
-      const lk=Math.max(0,k-4);
-      const uk=Math.max(0,y-1)*cols*4+x*4;
-      const leftLum=(.2126*asciiPixels[lk]+.7152*asciiPixels[lk+1]+.0722*asciiPixels[lk+2])/255;
-      const upLum=(.2126*asciiPixels[uk]+.7152*asciiPixels[uk+1]+.0722*asciiPixels[uk+2])/255;
-      const edge=clamp(Math.abs(lum-leftLum)*1.2+Math.abs(lum-upLum)*1.2,0,.35);
-      const tone=clamp(lum*.88+edge,0,1);
-      const index=Math.round(tone*(GLYPHS.length-1));
+      const lum=lumAt(x,y);
+      // Local contrast and edge strength retain eyes, nose, lips, hair and clothing folds.
+      const gx=lumAt(x+1,y)-lumAt(x-1,y),gy=lumAt(x,y+1)-lumAt(x,y-1);
+      const edge=Math.min(.24,Math.hypot(gx,gy)*.72);
+      const neighborhood=(lumAt(x-1,y)+lumAt(x+1,y)+lumAt(x,y-1)+lumAt(x,y+1))*.25;
+      const detail=clamp(Math.abs(lum-neighborhood)*.9+edge,0,.32);
+      // Gamma lifts facial midtones without flattening the dark hair and clothing.
+      const tone=clamp(Math.pow(lum,.78)*.91+detail,0,1);
+      const dither=(BAYER[y%4][x%4]/16-.47)/GLYPHS.length;
+      const index=clamp(Math.floor((tone+dither)*(GLYPHS.length-1)),0,GLYPHS.length-1);
       const glyph=GLYPHS[index];
       if(glyph===' ')continue;
       ctx.fillText(glyph,left+(x+.5)*cw,top+(y+.5)*ch);
