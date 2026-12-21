@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<meta name="robots" content="noindex,nofollow">
+<title>Happy Birthday Anshuuu 🦋</title>
+<style>
+:root{color-scheme:dark;--fade:1.2s}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#050505;-webkit-tap-highlight-color:transparent}
+#cream{position:fixed;inset:0;z-index:0;background:#f1eee3;opacity:0;transition:opacity var(--fade) ease}
+#cream.on{opacity:1}
+video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;z-index:1;pointer-events:none;will-change:opacity;transition:opacity var(--fade) ease}
+video.top{z-index:2}
+video.on{opacity:1}
+#holo{position:fixed;inset:0;z-index:5;opacity:0;pointer-events:none;touch-action:none;transition:opacity 1.6s ease}
+#holo.on{opacity:1;pointer-events:auto}
+#holo canvas{width:100%;height:100%;display:block}
+#gate{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#050505;color:#f1eee3;cursor:pointer;font:italic 22px/1.4 Georgia,"Times New Roman",serif;letter-spacing:.02em;transition:opacity 1.4s ease}
+#gate span{font-size:40px;animation:bob 2.4s ease-in-out infinite}
+#gate.gone{opacity:0;pointer-events:none}
+@keyframes bob{50%{transform:translateY(-8px)}}
+#again{position:fixed;z-index:8;left:50%;transform:translateX(-50%);bottom:calc(28px + env(safe-area-inset-bottom,0px));border:1px solid rgba(241,238,227,.4);background:rgba(241,238,227,.08);color:#f1eee3;font:italic 18px Georgia,serif;padding:10px 22px;border-radius:999px;cursor:pointer;opacity:0;pointer-events:none;transition:opacity 1.2s ease}
+#again.show{opacity:1;pointer-events:auto}
+@media (prefers-reduced-motion:reduce){#gate span{animation:none}}
+</style>
+</head>
+<body>
+<div id="cream"></div>
+<video id="a" muted playsinline preload="auto" disablepictureinpicture></video>
+<video id="b" muted playsinline preload="auto" disablepictureinpicture></video>
+<div id="holo"><canvas></canvas></div>
+<div id="gate" role="button" tabindex="0" aria-label="Open your birthday surprise"><span>🦋</span>tap to open</div>
+<button id="again">replay 🦋</button>
+<script src="assets/dust.js"></script>
+<script>
+/* ---------- EDIT ME ---------- */
+const BASE = 'assets/';
+const BLACK = '#000000', NIGHT = '#050505', CREAM = '#f1eee3';       // = the videos' own background colours
+const FADE = .25, HOLD = .25;      // wish -> wish: quick dissolve + tiny hold, so it feels like the typing just continues
+const w = f => ({ f:`garden-${f}-typed.mp4`, bg:BLACK, fade:FADE, tail:HOLD });
+// fade = crossfade INTO this clip (s) | tail = pause after the clip ends before the next starts (negative = start early, overlapping) | dip = [fade to black, hold black]
+// (slow-down and trimming are already baked into the web copies of the wish clips)
+const CLIPS = [
+  { f:'lily_bouquet.mp4', bg:NIGHT, fade:1.6, tail:-2.4 },
+  { ...w('happy-birthday-to-a-very'), fade:2.4 },     // slow dissolve out of the flowers (matches the bouquet tail)
+  w('soul-you-deserve-every-l'), w('may-ur-journey-be-filled'), w('laughter-obs-money-every'), w('that-u-dreamt-off'),
+  w('i-hope-your-life-genuine'), w('as-sweet-caring-as-u'), w('that-comes-your-way'),
+  { f:'garden-happiest-birthday-typed.mp4', bg:CREAM, fade:1, tail:HOLD, dip:[1.1, .5] },   // theme change: full blackout, then cream + text
+  { f:'garden-anshuuu-typed.mp4',           bg:CREAM, fade:FADE, tail:1 }
+];
+/* ----------------------------- */
+
+const sleep = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s), V = [$('#a'), $('#b')], cream = $('#cream'), root = document.documentElement;
+let front = 1, idx = -1, endedAt = 0, raf = 0, token = 0;
+const setBg = c => root.style.background = document.body.style.background = c;
+const load = (v, n) => { v.dataset.i = n; v.src = BASE + CLIPS[n].f; };
+const ready = v => new Promise(r => {
+  if (v.readyState >= 4) return r();
+  const d = () => { v.removeEventListener('canplaythrough', d); r(); };
+  v.addEventListener('canplaythrough', d); setTimeout(d, 8000);          // never hang on a slow connection
+});
+
+async function show(n) {
+  const my = ++token, c = CLIPS[n], inc = V[1 - front], out = V[front];
+  if (+inc.dataset.i !== n || inc.error) load(inc, n);
+  await ready(inc); if (my !== token) return;
+  if (c.dip) {                                                           // blackout first, then continue
+    root.style.setProperty('--fade', c.dip[0] + 's'); out.classList.remove('on'); cream.classList.remove('on');
+    await sleep((c.dip[0] + c.dip[1]) * 1000); if (my !== token) return;
+  }
+  root.style.setProperty('--fade', c.fade + 's');
+  cream.classList.toggle('on', c.bg === CREAM); if (c.bg !== CREAM) setBg(c.bg);
+  inc.currentTime = 0; inc.classList.add('top'); out.classList.remove('top'); inc.play().catch(() => {});
+  requestAnimationFrame(() => requestAnimationFrame(() => inc.classList.add('on')));   // new clip fades in ON TOP of the old one
+  front = 1 - front; idx = n; endedAt = 0;
+  setTimeout(() => {                                                     // once covered: drop the old clip, preload the next
+    if (my !== token) return;
+    out.style.transition = 'none'; out.classList.remove('on'); out.pause(); void out.offsetWidth; out.style.transition = '';
+    if (n + 1 < CLIPS.length) load(out, n + 1);
+  }, c.fade * 1000 + 100);
+  watch();
+}
+function watch() {
+  cancelAnimationFrame(raf);
+  const v = V[front], c = CLIPS[idx], last = idx === CLIPS.length - 1;
+  const tick = () => {
+    const now = performance.now(); let left = v.duration - v.currentTime;
+    if (v.ended || left <= 0) { if (!endedAt) endedAt = now; left = -(now - endedAt) / 1000; }
+    if (left <= -c.tail) { last ? finale() : show(idx + 1); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+/* ---------- dust hologram (WebGL: all motion runs on the GPU) ---------- */
+const holo = $('#holo'), cv = holo.querySelector('canvas');
+const VS = `attribute vec4 aP,aS; uniform float uT,uPR,uSize,uBand,uOn,uK; uniform vec2 uRes,uCen,uRot,uPtr; varying vec3 vC;
+vec3 ramp(float t){ vec3 B=vec3(.169,.235,.949),R=vec3(1.,.29,.208),C=vec3(.965,.937,.878); return t<.55?mix(B,R,t/.55):mix(R,C,(t-.55)/.45); }
+void main(){
+  float z=aP.z, age=clamp((uT-aS.x)/2.8,0.,1.), e=1.-pow(1.-age,3.);
+  vec3 h=vec3((aP.x-.5)*2.,(.5-aP.y)*2.,(z-.5)*.9);                      // depth: far (0) .. close (1)
+  vec3 p=mix(vec3((aS.y-.5)*3.4,-1.5-aS.z*1.6,(aS.w-.5)*1.5),h,e);       // dust rises from below, far layer first
+  float sw=(1.-e)*(aS.y-.5)*5., cs=cos(sw), sn=sin(sw); vec2 d=p.xy-h.xy; p.xy=h.xy+vec2(cs*d.x-sn*d.y,sn*d.x+cs*d.y);
+  p.xy+=.006*(1.+z)*vec2(sin(uT*.9+aS.z*6.28),cos(uT*.8+aS.y*6.28));      // idle float
+  float cy=cos(uRot.x),sy=sin(uRot.x),cx=cos(uRot.y),sx=sin(uRot.y);       // parallax: close layer moves most
+  p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy); p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);
+  vec2 q=uCen+vec2(p.x,-p.y)*(uSize*.5)/(1.-p.z*.22);
+  vec2 dd=q-uPtr; q+=dd/(length(dd)+1.)*uOn*70.*(1.-smoothstep(0.,110.,length(dd)))*(.5+z);   // touch / hover scatters dust
+  gl_Position=vec4(q.x/uRes.x*2.-1.,1.-q.y/uRes.y*2.,0.,1.);
+  gl_PointSize=uPR*(1.15+2.2*z)*uK*(.5+.5*e);
+  vec3 c=mix(vec3(.169,.235,.949),ramp(aP.w),.45+.55*z);                  // far = cobalt, close = rose / cream highlights
+  float b=(.5+.7*z)*(.82+.18*sin(uT*3.+aS.z*40.))*(.92+.08*sin(q.y*1.7))+(1.-smoothstep(0.,.14,abs(h.y-uBand)))*.9*z;   // twinkle, scanlines, sweeping band
+  vC=c*b*smoothstep(0.,.3,age);
+}`;
+const FS = `precision mediump float; varying vec3 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; float a=1.-smoothstep(0.,1.,r); gl_FragColor=vec4(vC*a*a*1.15,1.); }`;
+let gl, N = 0, Ul = {}, hraf = 0, T0 = 0, W = 0, H = 0, PR = 1, S = 0, rot = [0, 0], ptr = [0, 0], on = 0, tgt = { x:.5, y:.5, on:0 };
+
+function glInit() {
+  gl = cv.getContext('webgl', { alpha:false, antialias:false, powerPreference:'high-performance' }); if (!gl) return false;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }, pg = gl.createProgram();
+  gl.attachShader(pg, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pg, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pg); gl.useProgram(pg);
+  if (!gl.getProgramParameter(pg, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(pg)); return false; }
+  const raw = Uint8Array.from(atob(DUST.d), c => c.charCodeAt(0)), n = DUST.n, dv = new DataView(raw.buffer);
+  N = Math.min(n, innerWidth < 700 ? 14000 : n);                          // fewer particles on phones (data is pre-shuffled)
+  const aP = new Float32Array(N*4), aS = new Float32Array(N*4);
+  for (let i = 0; i < N; i++) {
+    const z = raw[4*n + i] / 255;
+    aP.set([dv.getUint16(2*i, true) / 65535, dv.getUint16(2*n + 2*i, true) / 65535, z, raw[5*n + i] / 255], i*4);
+    aS.set([(1 - z)*1.1 + Math.random()*.7, Math.random(), Math.random(), Math.random()], i*4);
+  }
+  [['aP', aP], ['aS', aS]].forEach(([nm, arr]) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    const l = gl.getAttribLocation(pg, nm); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 0, 0);
+  });
+  ['uT', 'uPR', 'uSize', 'uBand', 'uOn', 'uK', 'uRes', 'uCen', 'uRot', 'uPtr'].forEach(k => Ul[k] = gl.getUniformLocation(pg, k));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 1);
+  return true;
+}
+function layout() {
+  PR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = W*PR; cv.height = H*PR; gl.viewport(0, 0, cv.width, cv.height); S = Math.min(W*.94, H*.76, 680);
+}
+addEventListener('resize', () => gl && layout());
+function frame(now) {
+  const t = (now - T0) / 1000, k = .12;
+  const rx = tgt.on ? (tgt.x - .5)*.8 : Math.sin(t*.45)*.2, ry = tgt.on ? (tgt.y - .5)*.5 : Math.cos(t*.37)*.08;   // drag / hover tilts the portrait, idle = gentle sway
+  rot[0] += (rx - rot[0])*k; rot[1] += (ry - rot[1])*k; on += (tgt.on - on)*.15; ptr[0] += (tgt.x*W - ptr[0])*.4; ptr[1] += (tgt.y*H - ptr[1])*.4;
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1f(Ul.uT, t); gl.uniform1f(Ul.uPR, PR); gl.uniform1f(Ul.uSize, S); gl.uniform1f(Ul.uBand, (t*.4 % 3) - 1.5); gl.uniform1f(Ul.uOn, on);
+  gl.uniform1f(Ul.uK, Math.sqrt(DUST.n / N)); gl.uniform2f(Ul.uRes, W, H); gl.uniform2f(Ul.uCen, W/2, H/2 - H*.03); gl.uniform2f(Ul.uRot, rot[0], rot[1]); gl.uniform2f(Ul.uPtr, ptr[0], ptr[1]);
+  gl.drawArrays(gl.POINTS, 0, N); hraf = requestAnimationFrame(frame);
+}
+['pointermove', 'pointerdown'].forEach(e => holo.addEventListener(e, ev => { tgt.x = ev.clientX / innerWidth; tgt.y = ev.clientY / innerHeight; tgt.on = 1; }));
+['pointerleave', 'pointerup', 'pointercancel'].forEach(e => holo.addEventListener(e, () => { tgt.on = 0; }));
+function holoStart() {
+  if (!gl && !glInit()) return $('#again').classList.add('show');
+  layout(); T0 = performance.now(); holo.classList.add('on'); cancelAnimationFrame(hraf); hraf = requestAnimationFrame(frame);
+  setTimeout(() => $('#again').classList.add('show'), 6500);
+}
+function holoStop() { holo.classList.remove('on'); setTimeout(() => cancelAnimationFrame(hraf), 1700); }
+function finale() {                     // cream -> complete blackout -> dust forms her portrait
+  root.style.setProperty('--fade', '1.2s'); cream.classList.remove('on'); V[front].classList.remove('on'); setBg(BLACK);
+  setTimeout(holoStart, 1800);
+}
+
+/* ---------- start / replay ---------- */
+load(V[0], 0);                                  // start buffering the flowers while the gate is showing
+const gate = $('#gate');
+const begin = () => { gate.classList.add('gone'); setTimeout(() => gate.remove(), 1500); show(0); };
+gate.addEventListener('click', begin, { once: true });
+gate.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') begin(); });
+$('#again').addEventListener('click', () => { $('#again').classList.remove('show'); holoStop(); show(0); });
+</script>
+</body>
+</html>
