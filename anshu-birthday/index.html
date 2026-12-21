@@ -40,13 +40,13 @@ video.on{opacity:1}
 const BASE = 'assets/';
 const BLACK = '#000000', NIGHT = '#050505', CREAM = '#f1eee3';       // = the videos' own background colours
 const FADE = .25, HOLD = .25;      // wish -> wish: quick dissolve + tiny hold, so it feels like the typing just continues
-const w = f => ({ f:`garden-${f}-typed.mp4`, bg:BLACK, fade:FADE, tail:HOLD });
+const w = (f, extra={}) => ({ f:`garden-${f}-typed.mp4`, bg:BLACK, fade:FADE, tail:HOLD, rate:1, ...extra });
 // fade = crossfade INTO this clip (s) | tail = pause after the clip ends before the next starts (negative = start early, overlapping) | dip = [fade to black, hold black]
 // (slow-down and trimming are already baked into the web copies of the wish clips)
 const CLIPS = [
   { f:'lily_bouquet.mp4', bg:NIGHT, fade:1.6, tail:-2.4 },
-  { ...w('happy-birthday-to-a-very'), fade:2.4 },     // slow dissolve out of the flowers (matches the bouquet tail)
-  w('soul-you-deserve-every-l'), w('may-ur-journey-be-filled'), w('laughter-obs-money-every'), w('that-u-dreamt-off'),
+  { ...w('happy-birthday-to-a-very', { rate:1.2, tail:0.08 }), fade:1.1 }, // quicker opening wish, with almost no pause
+  w('soul-you-deserve-every-l', { rate:0.8, tail:0.35 }), // slower playback and a little more reading time w('may-ur-journey-be-filled'), w('laughter-obs-money-every'), w('that-u-dreamt-off'),
   w('i-hope-your-life-genuine'), w('as-sweet-caring-as-u'), w('that-comes-your-way'),
   { f:'garden-happiest-birthday-typed.mp4', bg:CREAM, fade:1, tail:HOLD, dip:[1.1, .5] },   // theme change: full blackout, then cream + text
   { f:'garden-anshuuu-typed.mp4',           bg:CREAM, fade:FADE, tail:1 }
@@ -73,7 +73,7 @@ async function show(n) {
   }
   root.style.setProperty('--fade', c.fade + 's');
   cream.classList.toggle('on', c.bg === CREAM); if (c.bg !== CREAM) setBg(c.bg);
-  inc.currentTime = 0; inc.classList.add('top'); out.classList.remove('top'); inc.play().catch(() => {});
+  inc.currentTime = 0; inc.playbackRate = c.rate || 1; inc.classList.add('top'); out.classList.remove('top'); inc.play().catch(() => {});
   requestAnimationFrame(() => requestAnimationFrame(() => inc.classList.add('on')));   // new clip fades in ON TOP of the old one
   front = 1 - front; idx = n; endedAt = 0;
   setTimeout(() => {                                                     // once covered: drop the old clip, preload the next
