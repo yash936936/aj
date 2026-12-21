@@ -102,7 +102,7 @@ function watch() {
 
 /* ---------- dust hologram (WebGL: all motion runs on the GPU) ---------- */
 const holo = $('#holo'), cv = holo.querySelector('canvas');
-const VS = `attribute vec4 aP,aS,aC; uniform float uT,uPR,uSize,uBand,uOn,uK; uniform vec2 uRes,uCen,uRot,uPtr; varying vec3 vC;
+const VS = `attribute vec4 aP,aS,aC; uniform float uT,uPR,uSize,uBand,uOn,uK,uAspect; uniform vec2 uRes,uCen,uRot,uPtr; varying vec3 vC;
 vec3 ramp(float t){ vec3 B=vec3(.169,.235,.949),R=vec3(1.,.29,.208),C=vec3(.965,.937,.878); return t<.55?mix(B,R,t/.55):mix(R,C,(t-.55)/.45); }
 void main(){
   float z=aP.z, age=clamp((uT-aS.x)/2.8,0.,1.), e=1.-pow(1.-age,3.);
