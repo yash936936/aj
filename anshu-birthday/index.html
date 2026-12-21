@@ -17,7 +17,7 @@ video.top{z-index:2}
 video.on{opacity:1}
 #holo{position:fixed;inset:0;z-index:5;opacity:0;pointer-events:none;touch-action:none;transition:opacity 1.6s ease}
 #holo.on{opacity:1;pointer-events:auto}
-#holo canvas{width:100%;height:100%;display:block}#spotify{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(340px,88vw);height:80px;border:0;border-radius:12px;opacity:.94}
+#holo canvas{width:100%;height:100%;display:block}#spotify{position:fixed;width:1px;height:1px;left:-10px;top:-10px;opacity:0;pointer-events:none;border:0}
 #gate{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#050505;color:#f1eee3;cursor:pointer;font:italic 22px/1.4 Georgia,"Times New Roman",serif;letter-spacing:.02em;transition:opacity 1.4s ease}
 #gate span{font-size:40px;animation:bob 2.4s ease-in-out infinite}
 #gate.gone{opacity:0;pointer-events:none}
@@ -31,7 +31,7 @@ video.on{opacity:1}
 <div id="cream"></div>
 <video id="a" muted playsinline preload="auto" disablepictureinpicture></video>
 <video id="b" muted playsinline preload="auto" disablepictureinpicture></video>
-<div id="holo"><canvas></canvas><iframe id="spotify" title="Love Me Like You Do by Ellie Goulding on Spotify" src="https://open.spotify.com/embed/track/0Cy7wt6IlRfBPHXXjmZbcP?utm_source=generator&theme=0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe></div>
+<div id="holo"><canvas></canvas></div>
 <div id="gate" role="button" tabindex="0" aria-label="Open your birthday surprise"><span>🦋</span>tap to open</div>
 <button id="again">replay 🦋</button>
 <script>
@@ -111,17 +111,30 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const GLYPHS='  .,:;anshuANSHU';
 const BAYER=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
 function makeAsciiSource(){
-  // Keep the central subject dominant and discard the outer scene margins.
   const sw=portraitImage.naturalWidth,sh=portraitImage.naturalHeight;
-  const cropW=sw*.90,cropH=sh*.96,sx=(sw-cropW)/2,sy=(sh-cropH)/2;
-  const aspect=cropW/cropH;
+  const aspect=sw/sh;
   cols=clamp(Math.floor(W/2.8),132,280);
   rows=Math.max(40,Math.round(cols*(cellW/cellH)/aspect));
   const sample=document.createElement('canvas');
   sample.width=cols;sample.height=rows;
   const sc=sample.getContext('2d',{willReadFrequently:true});
   sc.fillStyle='#000';sc.fillRect(0,0,cols,rows);
-  sc.drawImage(portraitImage,sx,sy,cropW,cropH,0,0,cols,rows);
+  sc.drawImage(portraitImage,0,0,cols,rows);
+  // Retain the central subject silhouette and discard the surrounding crowd/background.
+  const mask=document.createElement('canvas');
+  mask.width=cols;mask.height=rows;
+  const mc=mask.getContext('2d');
+  mc.fillStyle='#000';mc.fillRect(0,0,cols,rows);
+  mc.fillStyle='#fff';mc.beginPath();
+  const pts=[
+    [.235,.055],[.31,.035],[.40,.045],[.49,.085],[.57,.15],[.64,.25],
+    [.675,.37],[.69,.53],[.735,.69],[.77,1],[.035,1],[.045,.82],
+    [.075,.68],[.105,.54],[.125,.39],[.16,.24],[.19,.13]
+  ];
+  pts.forEach(([x,y],i)=>i?mc.lineTo(x*cols,y*rows):mc.moveTo(x*cols,y*rows));
+  mc.closePath();mc.fill();
+  sc.globalCompositeOperation='destination-in';sc.drawImage(mask,0,0);
+  sc.globalCompositeOperation='source-over';
   asciiPixels=sc.getImageData(0,0,cols,rows).data;
   asciiReady=true;
 }
@@ -184,7 +197,16 @@ addEventListener('resize',()=>{if(holo.classList.contains('on')){layout();drawAs
 /* ---------- start / replay ---------- */
 load(V[0], 0);                                  // start buffering the flowers while the gate is showing
 const gate = $('#gate');
-const begin = () => { gate.classList.add('gone'); setTimeout(() => gate.remove(), 1500); show(0); };
+const begin = () => {
+  gate.classList.add('gone'); setTimeout(() => gate.remove(), 1500);
+  if(!document.getElementById('spotify')){
+    const music=document.createElement('iframe');
+    music.id='spotify';music.title='';music.allow='autoplay; encrypted-media';
+    music.src='https://open.spotify.com/embed/track/0Cy7wt6IlRfBPHXXjmZbcP?utm_source=generator&autoplay=1&theme=0';
+    document.body.appendChild(music);
+  }
+  show(0);
+};
 gate.addEventListener('click', begin, { once: true });
 gate.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') begin(); });
 $('#again').addEventListener('click', () => { $('#again').classList.remove('show'); holoStop(); show(0); });
