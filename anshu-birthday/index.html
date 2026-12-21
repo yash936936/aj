@@ -45,11 +45,16 @@ const w = (f, extra={}) => ({ f:`garden-${f}-typed.mp4`, bg:BLACK, fade:FADE, ta
 // (slow-down and trimming are already baked into the web copies of the wish clips)
 const CLIPS = [
   { f:'lily_bouquet.mp4', bg:NIGHT, fade:1.6, tail:-2.4 },
-  { ...w('happy-birthday-to-a-very', { rate:1.2, tail:0.08 }), fade:1.1 }, // quicker opening wish, with almost no pause
-  w('soul-you-deserve-every-l', { rate:0.8, tail:0.35 }), // slower playback and a little more reading time w('may-ur-journey-be-filled'), w('laughter-obs-money-every'), w('that-u-dreamt-off'),
-  w('i-hope-your-life-genuine'), w('as-sweet-caring-as-u'), w('that-comes-your-way'),
-  { f:'garden-happiest-birthday-typed.mp4', bg:CREAM, fade:1, tail:HOLD, dip:[1.1, .5] },   // theme change: full blackout, then cream + text
-  { f:'garden-anshuuu-typed.mp4',           bg:CREAM, fade:FADE, tail:1 }
+  { ...w('happy-birthday-to-a-very', { rate:1.2, tail:0.08 }), fade:1.1 },
+  w('soul-you-deserve-every-l', { rate:0.8, tail:0.35 }),
+  w('that-comes-your-way'),
+  w('may-ur-journey-be-filled'),
+  w('laughter-obs-money-every'),
+  w('that-u-dreamt-off'),
+  w('i-hope-your-life-genuine'),
+  w('as-sweet-caring-as-u'),
+  { f:'garden-happiest-birthday-typed.mp4', bg:CREAM, fade:1, tail:HOLD, dip:[1.1, .5] },
+  { f:'garden-anshuuu-typed.mp4', bg:CREAM, fade:FADE, tail:1 }
 ];
 /* ----------------------------- */
 
@@ -101,7 +106,7 @@ const VS = `attribute vec4 aP,aS,aC; uniform float uT,uPR,uSize,uBand,uOn,uK; un
 vec3 ramp(float t){ vec3 B=vec3(.169,.235,.949),R=vec3(1.,.29,.208),C=vec3(.965,.937,.878); return t<.55?mix(B,R,t/.55):mix(R,C,(t-.55)/.45); }
 void main(){
   float z=aP.z, age=clamp((uT-aS.x)/2.8,0.,1.), e=1.-pow(1.-age,3.);
-  vec3 h=vec3((aP.x-.5)*1.64,(.5-aP.y)*2.,(z-.5)*.9);                      // depth: far (0) .. close (1)
+  vec3 h=vec3((aP.x-.5)*2.0*uAspect,(.5-aP.y)*2.,(z-.5)*.9);                      // depth: far (0) .. close (1)
   vec3 p=mix(vec3((aS.y-.5)*3.4,-1.5-aS.z*1.6,(aS.w-.5)*1.5),h,e);       // dust rises from below, far layer first
   float sw=(1.-e)*(aS.y-.5)*5., cs=cos(sw), sn=sin(sw); vec2 d=p.xy-h.xy; p.xy=h.xy+vec2(cs*d.x-sn*d.y,sn*d.x+cs*d.y);
   p.xy+=.006*(1.+z)*vec2(sin(uT*.9+aS.z*6.28),cos(uT*.8+aS.y*6.28));      // idle float
@@ -131,14 +136,27 @@ function glInit() {
   const px = pc.getContext('2d', {willReadFrequently:true});
   px.drawImage(portraitImage, 0, 0, pw, ph);
   const pixels = px.getImageData(0, 0, pw, ph).data;
-  const candidates = [];
+  const candidates = [], cumulative = [];
+  let totalWeight = 0;
   for (let y = 2; y < ph-2; y += 1) for (let x = 2; x < pw-2; x += 1) {
-    const k = (y*pw+x)*4, lum = (pixels[k]*.2126 + pixels[k+1]*.7152 + pixels[k+2]*.0722)/255;
-    const edge = Math.abs(pixels[k]-pixels[k-4]) + Math.abs(pixels[k+1]-pixels[k+5]) + Math.abs(pixels[k+2]-pixels[k+6]);
-    candidates.push({x,y,k,weight:.3+lum*.45+Math.min(edge/500,.5)});
+    const k = (y*pw+x)*4;
+    const lum = (pixels[k]*.2126 + pixels[k+1]*.7152 + pixels[k+2]*.0722)/255;
+    const edge = Math.abs(pixels[k]-pixels[k-4]) + Math.abs(pixels[k+1]-pixels[k+5]) + Math.abs(pixels[k+2]-pixels[k+6])
+      + Math.abs(pixels[k]-pixels[k-4*pw]) + Math.abs(pixels[k+1]-pixels[k-4*pw+1]) + Math.abs(pixels[k+2]-pixels[k-4*pw+2]);
+    const weight = .35 + Math.min(edge/260, 2.2)*1.25 + lum*.18;
+    candidates.push({x,y,k});
+    totalWeight += weight;
+    cumulative.push(totalWeight);
   }
   for (let i = 0; i < N; i++) {
-    const q = candidates[Math.floor(Math.random()*candidates.length)], k=q.k, z=Math.random();
+    let q;
+    if (Math.random() < .78) {
+      const target = Math.random()*totalWeight;
+      let lo = 0, hi = cumulative.length-1;
+      while (lo < hi) { const mid = (lo+hi)>>1; if (cumulative[mid] < target) lo = mid+1; else hi = mid; }
+      q = candidates[lo];
+    } else q = candidates[Math.floor(Math.random()*candidates.length)];
+    const k=q.k, z=Math.random();
     const rr=pixels[k]/255, gg=pixels[k+1]/255, bb=pixels[k+2]/255;
     aP.set([q.x/pw,q.y/ph,z,(rr*.2126+gg*.7152+bb*.0722)],i*4);
     aC.set([rr,gg,bb,1],i*4);
@@ -148,7 +166,7 @@ function glInit() {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
     const l = gl.getAttribLocation(pg, nm); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 0, 0);
   });
-  ['uT', 'uPR', 'uSize', 'uBand', 'uOn', 'uK', 'uRes', 'uCen', 'uRot', 'uPtr'].forEach(k => Ul[k] = gl.getUniformLocation(pg, k));
+  ['uT', 'uPR', 'uSize', 'uBand', 'uOn', 'uK', 'uRes', 'uCen', 'uRot', 'uPtr', 'uAspect'].forEach(k => Ul[k] = gl.getUniformLocation(pg, k));
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 1);
   return true;
 }
@@ -163,7 +181,7 @@ function frame(now) {
   rot[0] += (rx - rot[0])*k; rot[1] += (ry - rot[1])*k; on += (tgt.on - on)*.15; ptr[0] += (tgt.x*W - ptr[0])*.4; ptr[1] += (tgt.y*H - ptr[1])*.4;
   gl.clear(gl.COLOR_BUFFER_BIT);
   gl.uniform1f(Ul.uT, t); gl.uniform1f(Ul.uPR, PR); gl.uniform1f(Ul.uSize, S); gl.uniform1f(Ul.uBand, (t*.4 % 3) - 1.5); gl.uniform1f(Ul.uOn, on);
-  gl.uniform1f(Ul.uK, Math.sqrt(DUST.n / N)); gl.uniform2f(Ul.uRes, W, H); gl.uniform2f(Ul.uCen, W/2, H/2 - H*.03); gl.uniform2f(Ul.uRot, rot[0], rot[1]); gl.uniform2f(Ul.uPtr, ptr[0], ptr[1]);
+  gl.uniform1f(Ul.uK, Math.sqrt(DUST.n / N)); gl.uniform1f(Ul.uAspect, portraitImage.naturalWidth / portraitImage.naturalHeight); gl.uniform2f(Ul.uRes, W, H); gl.uniform2f(Ul.uCen, W/2, H/2 - H*.03); gl.uniform2f(Ul.uRot, rot[0], rot[1]); gl.uniform2f(Ul.uPtr, ptr[0], ptr[1]);
   gl.drawArrays(gl.POINTS, 0, N); hraf = requestAnimationFrame(frame);
 }
 ['pointermove', 'pointerdown'].forEach(e => holo.addEventListener(e, ev => { tgt.x = ev.clientX / innerWidth; tgt.y = ev.clientY / innerHeight; tgt.on = 1; }));
